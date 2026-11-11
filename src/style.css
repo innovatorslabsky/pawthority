@@ -1,3 +1,26 @@
+/* Fredoka (SIL OFL 1.1), self-hosted latin subset. See src/assets/fonts/OFL.txt. */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url('./assets/fonts/fredoka-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('./assets/fonts/fredoka-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url('./assets/fonts/fredoka-latin-700-normal.woff2') format('woff2');
+}
+
 html,
 body {
   margin: 0;
@@ -5,7 +28,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0f1520;
+  background: #2a1b12;
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;

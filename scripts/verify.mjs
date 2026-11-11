@@ -126,6 +126,14 @@ try {
   const a1 = await open('?debug=1&seed=42');
   check('boot goes straight into Shift (no menu)', await shift(a1, 'true'));
   check('Boot scene is not left running', await a1.evaluate(() => !window.__PHASER_GAME__.scene.isActive('Boot')));
+  check(
+    'self-hosted Fredoka font is loaded',
+    await a1.evaluate(() => document.fonts.check('700 20px Fredoka') && document.fonts.check('500 20px Fredoka')),
+  );
+  check(
+    'stage art textures are baked',
+    await a1.evaluate(() => ['stage-bg', 'stage-counter'].every((k) => window.__PHASER_GAME__.textures.exists(k))),
+  );
   const seq1 = await shift(a1, 's.pets.map(p => p.species).join(",")');
   const n = await shift(a1, 's.pets.length');
   check('shift has 12 pets', n === 12, String(n));
@@ -222,7 +230,12 @@ try {
   await click(f, [30, 930]); // DBG button
   await f.waitForTimeout(200);
   check('DBG panel opens', await f.evaluate(() => window.__PHASER_GAME__.scene.getScene('Debug').open === true));
-  await click(f, [270, 480 - 40 + 520 / 2 - 56]); // Copy report button
+  const sheetTop = await f.evaluate(() => {
+    const d = window.__PHASER_GAME__.scene.getScene('Debug');
+    return d.sheet.list[0].getBounds().top;
+  });
+  check('DBG panel leaves banner, HUD and pet uncovered (sheet starts below y=690)', sheetTop >= 690, `top=${sheetTop}`);
+  await click(f, [424, 809]); // Copy report button (inside the sheet)
   await f.waitForTimeout(400);
   const clip = await f.evaluate(() => navigator.clipboard.readText());
   let rep = null;
@@ -238,6 +251,15 @@ try {
     rep ? Object.keys(rep).join(',') : '',
   );
   check('report: replays counted (>=1) and seed recorded', rep && rep.replays >= 1 && rep.seed === '7', rep ? `replays=${rep.replays} seed=${rep.seed}` : '');
+  check('tapping inside the panel keeps it open', await f.evaluate(() => window.__PHASER_GAME__.scene.getScene('Debug').open === true));
+  const idxBefore = await shift(f, 's.index');
+  await click(f, [270, 300]); // outside the sheet
+  await f.waitForTimeout(200);
+  check('tapping outside the panel closes it', await f.evaluate(() => window.__PHASER_GAME__.scene.getScene('Debug').open === false));
+  check('closing tap does not trigger a decision', (await shift(f, 's.index')) === idxBefore && (await shift(f, 's.strikes')) === 0);
+  await click(f, [30, 930]);
+  await f.waitForTimeout(150);
+  check('DBG button reopens the panel', await f.evaluate(() => window.__PHASER_GAME__.scene.getScene('Debug').open === true));
   await f.close();
 
   // First-decision time is recorded once the player acts.
