@@ -5,12 +5,35 @@ no image-rendering step I can trust to produce a consistent set of transparent 3
 and I did not fake any. Until the 18 files below exist, the game uses the old placeholder
 pets (`SPRITES_AVAILABLE = false` in `src/assets/manifest.ts`).
 
-> Provenance note: the style notes below come from the P1 brief and from the build notes
-> that mention glossy eyes and detailed fur. I did **not** find a step-by-step sprite
-> procedure in any note I could read, so this is a spec written from the brief, not a copy
-> of an earlier procedure. Vincent / Kem: if an earlier procedure exists, apply it to the
-> prompts below. Every sprite must be rendered **new** (new pose, new expression). Do not
-> reuse any earlier game's images, names or UI.
+> Provenance note: the earlier game's sprite pipeline lives **on Kem's own machine**
+> (`~/workspace/game-meo-pho/sprites-3d/`), which this cloud session cannot reach, so I have
+> **not** opened its raw / final images. Section 0 below is the process **as Kem described it**,
+> not something I verified; the style notes in section 3 come from the P1 brief. The old
+> sprites are full-body board-game sprites and cannot be reused here; only the process carries over.
+> Every sprite must be rendered **new** (new pose, new expression). Do not reuse any earlier
+> game's images, names or UI.
+
+## 0. Pipeline (as reported by Kem) and where this game differs
+
+Reported process for the earlier game: (1) generate a raw image with Kem's image tool in a 3:4
+portrait frame; (2) remove the background and normalise to a transparent image with soft
+(feathered) edges at a fixed size (finals were 512 x 512 WebP); (3) upload to a temporary link so
+the builder could read it (the builder could not read attachments).
+
+Same idea here, with these differences. They follow from this game's layout and from my own spec;
+none was checked against Kem's files:
+
+| Step | Earlier game (as reported) | This game |
+| --- | --- | --- |
+| 1. Generate | 3:4 portrait raw, full-body pet | 3:4 portrait raw, **chest-up** pet behind a counter (prompts in section 4) |
+| 2. Cut out | background removed, soft feathered edges | same, **but the bottom edge must stay a hard, fully opaque straight cut** running to the bottom of the canvas. Never feather or fade it: the counter hides it, and a soft bottom edge shows a gap and fails `npm run sprites:check` |
+| 2. Size | 512 x 512 square WebP | **480 x 640 portrait PNG** (crop / pad, never stretch). Convert WebP to PNG if the tool outputs WebP (lossless, alpha kept), e.g. `python3 -c "from PIL import Image; Image.open('in.webp').save('out.png')"` |
+| 2. Same silhouette | idle and happy were separate images (their silhouettes did not have to match) | `neutral` and `worried` of one species **must have the same silhouette**. Make `worried` by editing the neutral image (not a fresh generation). After the cut-out, if the outlines differ by a few pixels, apply the **neutral alpha channel to the worried image** so both share one outline. This is my suggestion, not part of the earlier process |
+| 3. Hand-off | upload to a temp link | no upload needed: put the 18 files in `public/assets/pets/` (commit them to the branch, or attach them in the chat), then `npm run sprites:check` |
+
+Open questions for Kem (I could not answer them without the files): which cut-out tool and what
+feather radius gave the good soft edge; how large the raw images were before the 512 normalise;
+whether the finals were cropped tight or padded with margin. Answers go into this section.
 
 ## 1. What to deliver (18 PNG files)
 
