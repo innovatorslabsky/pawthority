@@ -22,6 +22,12 @@ export const TEX_BG = 'stage-bg';
 export const TEX_COUNTER = 'stage-counter';
 export const TEX_DESK = 'desk-full';
 export const TEX_CERT = 'cert-paper';
+export const TEX_SHADOW = 'pet-shadow';
+/** Warm multiply tint for pet sprites so they sit in the same late-afternoon light as the booth. */
+export const PET_TINT = 0xfff0dc;
+export const SHADOW_SIZE = { w: 292, h: 54 } as const;
+/** Soft contact shadow sits on the counter top, just in front of where the pet stands. */
+export const SHADOW_Y = PET_BASE_Y + 6;
 export const CERT = { w: 460, h: 600, pad: 10 } as const;
 
 // ------------------------------------------------------------------ helpers
@@ -85,6 +91,37 @@ function ensureCanvas(scene: Phaser.Scene, key: string, w: number, h: number, pa
   tex.refresh();
 }
 
+// -------------------------------------------------------------- finish layer
+
+/**
+ * Late-afternoon colour grade + vignette, painted LAST onto every baked texture so it
+ * costs nothing per frame (no overlay quad, no shader). `oy` is the canvas' top edge in
+ * scene coordinates, so the gradients line up across the separate textures.
+ * Centre stays clear (the pet stands there); edges and corners fall off warmly.
+ */
+function grade(c: C, w: number, h: number, oy: number): void {
+  c.save();
+  c.translate(0, -oy);
+  // 1. Overall warm wash (sunlit, not flat white).
+  c.fillStyle = 'rgba(255,168,84,0.09)';
+  c.fillRect(0, oy, w, h);
+  // 2. Golden glow pouring in from the window.
+  const glow = c.createRadialGradient(110, 340, 20, 110, 340, 560);
+  glow.addColorStop(0, 'rgba(255,214,132,0.20)');
+  glow.addColorStop(0.5, 'rgba(255,200,120,0.09)');
+  glow.addColorStop(1, 'rgba(255,200,120,0)');
+  c.fillStyle = glow;
+  c.fillRect(0, oy, w, h);
+  // 3. Vignette: clear around the pet, warm dark brown toward the corners.
+  const vig = c.createRadialGradient(W / 2, 470, 210, W / 2, 470, 620);
+  vig.addColorStop(0, 'rgba(46,20,6,0)');
+  vig.addColorStop(0.55, 'rgba(46,20,6,0.16)');
+  vig.addColorStop(1, 'rgba(46,20,6,0.46)');
+  c.fillStyle = vig;
+  c.fillRect(0, oy, w, h);
+  c.restore();
+}
+
 // --------------------------------------------------------------------- wall
 
 function drawWindow(c: C, rng: Rng): void {
@@ -99,8 +136,8 @@ function drawWindow(c: C, rng: Rng): void {
   c.rect(0, 0, W, 600);
   c.clip();
   const beam = lin(c, x + w, y, x + w + 260, y + 340, [
-    [0, 'rgba(255,250,225,0.42)'],
-    [1, 'rgba(255,250,225,0)'],
+    [0, 'rgba(255,236,176,0.55)'],
+    [1, 'rgba(255,226,160,0)'],
   ]);
   c.fillStyle = beam;
   c.beginPath();
@@ -327,6 +364,7 @@ function paintBackground(c: C): void {
   dv.addColorStop(1, 'rgba(0,0,0,0.38)');
   c.fillStyle = dv;
   c.fillRect(0, 746, W, H - 746);
+  grade(c, W, H, 0);
 }
 
 // ------------------------------------------------------------------ counter
@@ -535,6 +573,7 @@ function paintCounter(c: C): void {
   c.arc(465, Y(561), 4.5, 0, Math.PI * 2);
   c.fill();
   c.restore();
+  grade(c, W, COUNTER_H, COUNTER_Y);
 }
 
 // ------------------------------------------------------------------- result
@@ -550,6 +589,7 @@ function paintDesk(c: C): void {
   v.addColorStop(1, 'rgba(0,0,0,0.5)');
   c.fillStyle = v;
   c.fillRect(0, 0, W, H);
+  grade(c, W, H, 0);
 }
 
 function paintCertificate(c: C): void {
@@ -596,12 +636,30 @@ function paintCertificate(c: C): void {
   }
 }
 
+function paintShadow(c: C): void {
+  const { w, h } = SHADOW_SIZE;
+  // A circular radial gradient squashed into an ellipse: soft, no hard edge.
+  c.save();
+  c.translate(w / 2, h / 2);
+  c.scale(1, h / w);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+  g.addColorStop(0, 'rgba(38,16,4,0.50)');
+  g.addColorStop(0.5, 'rgba(38,16,4,0.28)');
+  g.addColorStop(1, 'rgba(38,16,4,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(0, 0, w / 2, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
 // --------------------------------------------------------------------- API
 
 /** Bakes every static texture once; safe to call again on scene restart. */
 export function ensureStageTextures(scene: Phaser.Scene): void {
   ensureCanvas(scene, TEX_BG, W, H, paintBackground);
   ensureCanvas(scene, TEX_COUNTER, W, COUNTER_H, paintCounter);
+  ensureCanvas(scene, TEX_SHADOW, SHADOW_SIZE.w, SHADOW_SIZE.h, paintShadow);
 }
 
 export function ensureResultTextures(scene: Phaser.Scene): void {

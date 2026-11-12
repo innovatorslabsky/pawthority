@@ -1,6 +1,16 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio';
-import { PET_BASE_Y, BAR, COUNTER_Y, TEX_BG, TEX_COUNTER, ensureStageTextures } from '../art/stage';
+import {
+  BAR,
+  COUNTER_Y,
+  PET_BASE_Y,
+  SHADOW_SIZE,
+  SHADOW_Y,
+  TEX_BG,
+  TEX_COUNTER,
+  TEX_SHADOW,
+  ensureStageTextures,
+} from '../art/stage';
 import { ruleIcon } from '../assets/manifest';
 import { createPetView, createVisual, type PetView } from '../assets/render';
 import { P0_RULE } from '../data/rules';
@@ -23,7 +33,7 @@ const ENTER_MS = 300;
 const RESOLVE_MS = 260; // time the stamp / flash stays visible
 const EXIT_MS = 170;
 
-const DEPTH = { bg: 0, pet: 10, counter: 20, bar: 25, stamp: 30, ui: 40, flash: 100 } as const;
+const DEPTH = { bg: 0, pet: 10, counter: 20, shadow: 21, bar: 25, stamp: 30, ui: 40, flash: 100 } as const;
 
 export class ShiftScene extends Phaser.Scene {
   private rule = P0_RULE;
@@ -42,6 +52,7 @@ export class ShiftScene extends Phaser.Scene {
   private petRoot: Phaser.GameObjects.Container | null = null;
   private petView: PetView | null = null;
   private stampRoot: Phaser.GameObjects.Container | null = null;
+  private shadow: Phaser.GameObjects.Image | null = null;
   private flash!: Phaser.GameObjects.Rectangle;
   private bar!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
@@ -64,6 +75,7 @@ export class ShiftScene extends Phaser.Scene {
     this.petRoot = null;
     this.petView = null;
     this.stampRoot = null;
+    this.shadow = null;
     this.sfx = new Sfx(this);
 
     this.cameras.main.setBackgroundColor(COLORS.woodDeep);
@@ -245,8 +257,14 @@ export class ShiftScene extends Phaser.Scene {
     root.add(view.container);
     // Stretched while sliding in; squashes on landing.
     view.container.setScale(1.06, 0.95);
+    // Soft contact shadow on the counter top; it travels with the pet.
+    const shadow = this.add
+      .image(W + 260, SHADOW_Y, TEX_SHADOW)
+      .setDisplaySize(SHADOW_SIZE.w, SHADOW_SIZE.h)
+      .setDepth(DEPTH.shadow);
     this.petRoot = root;
     this.petView = view;
+    this.shadow = shadow;
     this.patienceLeft = PATIENCE_MS;
     this.drawBar();
     this.state = 'entering';
@@ -254,7 +272,7 @@ export class ShiftScene extends Phaser.Scene {
     this.sfx.arrive();
 
     this.tweens.add({
-      targets: root,
+      targets: [root, shadow],
       x: W / 2,
       duration: ENTER_MS,
       ease: 'Cubic.easeOut',
@@ -305,9 +323,12 @@ export class ShiftScene extends Phaser.Scene {
     const right = byPlayer && this.rule.allows(pet) === letIn;
 
     this.state = 'resolving';
+    const shadow = this.shadow;
     this.tweens.killTweensOf(root);
     this.tweens.killTweensOf(view.container);
+    if (shadow) this.tweens.killTweensOf(shadow);
     root.x = W / 2;
+    shadow?.setX(W / 2);
     view.container.setPosition(0, 0).setScale(1);
     if (d === 'deny') view.setExpression('worried');
     debug.decision(right, byPlayer);
@@ -335,13 +356,15 @@ export class ShiftScene extends Phaser.Scene {
     const stamp = this.stampRoot;
     this.time.delayedCall(RESOLVE_MS, () => {
       this.tweens.add({
-        targets: stamp ? [root, stamp] : [root],
+        targets: [root, ...(stamp ? [stamp] : []), ...(shadow ? [shadow] : [])],
         x: letIn ? W + 300 : -300,
         duration: EXIT_MS,
         ease: 'Cubic.easeIn',
         onComplete: () => {
           root.destroy();
           stamp?.destroy();
+          shadow?.destroy();
+          if (this.shadow === shadow) this.shadow = null;
           if (this.petRoot === root) this.petRoot = null;
           if (this.stampRoot === stamp) this.stampRoot = null;
           this.petView = null;

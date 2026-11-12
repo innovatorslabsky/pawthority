@@ -132,7 +132,12 @@ try {
   );
   check(
     'stage art textures are baked',
-    await a1.evaluate(() => ['stage-bg', 'stage-counter'].every((k) => window.__PHASER_GAME__.textures.exists(k))),
+    await a1.evaluate(() => ['stage-bg', 'stage-counter', 'pet-shadow'].every((k) => window.__PHASER_GAME__.textures.exists(k))),
+  );
+  await waitInput(a1);
+  check(
+    'soft shadow sits on the counter under the pet and follows it',
+    await shift(a1, 's.shadow && s.shadow.x === s.petRoot.x && s.shadow.y > 596 && s.shadow.y < 642 && s.shadow.depth > 20'),
   );
   const seq1 = await shift(a1, 's.pets.map(p => p.species).join(",")');
   const n = await shift(a1, 's.pets.length');

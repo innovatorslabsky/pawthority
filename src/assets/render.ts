@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Accessory, Species } from '../data/rules';
+import { PET_TINT } from '../art/stage';
 import { FONT, bakeGraphics } from '../ui';
 import {
   PET_FRAME,
@@ -93,7 +94,7 @@ function placeholderFace(scene: Phaser.Scene, spec: PlaceholderSpec, size: numbe
     bakeGraphics(scene, key, tw, th, (g) => drawPlaceholder(g, spec, size, e, ox, oy));
     return key;
   };
-  const img = scene.add.image(0, 0, ensure('neutral')).setOrigin(ox / tw, oy / th);
+  const img = scene.add.image(0, 0, ensure('neutral')).setOrigin(ox / tw, oy / th).setTint(PET_TINT);
   const letter = scene.add
     .text(0, r * 0.3, spec.letter, {
       fontFamily: FONT,
@@ -152,11 +153,17 @@ export function createPetView(scene: Phaser.Scene, species: Species, accessory: 
 
   // Real sprites: every layer shares one canvas size and registration, so the
   // accessory overlay lines up with the body with no per-species offsets.
-  const body = scene.add.image(0, 0, base.key).setOrigin(0.5, 1).setDisplaySize(PET_FRAME.w, PET_FRAME.h);
+  const body = scene.add
+    .image(0, 0, base.key)
+    .setOrigin(0.5, 1)
+    .setDisplaySize(PET_FRAME.w, PET_FRAME.h)
+    .setTint(PET_TINT);
   container.add(body);
   const layer = accessoryLayer(species, accessory);
   if (layer) {
-    container.add(scene.add.image(0, 0, layer.key).setOrigin(0.5, 1).setDisplaySize(PET_FRAME.w, PET_FRAME.h));
+    container.add(
+      scene.add.image(0, 0, layer.key).setOrigin(0.5, 1).setDisplaySize(PET_FRAME.w, PET_FRAME.h).setTint(PET_TINT),
+    );
   }
   return {
     container,
