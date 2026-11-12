@@ -9,7 +9,7 @@
 
 import type { Accessory, Species } from '../data/rules';
 
-export const SPRITES_AVAILABLE = false;
+export const SPRITES_AVAILABLE = true;
 
 export type Expression = 'neutral' | 'worried';
 export type EarStyle = 'pointy' | 'floppy' | 'tall';

@@ -1,9 +1,9 @@
-# Pet sprite spec (P1) — status: NOT DELIVERED, needs Vincent
+# Pet sprite spec (P1) — status: DELIVERED (18/18 in `public/assets/pets/`)
 
-The game is wired for real pet sprites but **no sprite exists yet**: this session has
-no image-rendering step I can trust to produce a consistent set of transparent 3D PNGs,
-and I did not fake any. Until the 18 files below exist, the game uses the old placeholder
-pets (`SPRITES_AVAILABLE = false` in `src/assets/manifest.ts`).
+The 18 sprites below were rendered outside this session, approved by Vincent, and are now in the
+game (`SPRITES_AVAILABLE = true` in `src/assets/manifest.ts`, `npm run sprites:check` = 18/18 OK).
+This document stays as the spec for any re-render or new species. With the flag set to `false`
+the game falls back to the old placeholder pets.
 
 > Provenance note: the earlier game's sprite pipeline lives **on Kem's own machine**
 > (`~/workspace/game-meo-pho/sprites-3d/`), which this cloud session cannot reach, so I have

@@ -61,9 +61,10 @@ docs/art/SPRITE_SPEC.md     sprite spec + prompts (the real pet art is still to 
 - **Scene**: cream wall, window, notice board, wooden counter, passports, bell, ink pot and stamp are drawn
   procedurally with Canvas2D into Phaser canvas textures at startup (no image files), then shown as images.
 - **UI**: paper-card rule banner, rubber-stamp buttons, certificate-style result screen.
-- **Pets**: placeholders (circle + ears + letter) until the real sprites exist. The sprite pipeline is
-  already wired: drop the PNGs in `public/assets/pets/`, run `npm run sprites:check`, then set
-  `SPRITES_AVAILABLE = true` in `src/assets/manifest.ts`. See `docs/art/SPRITE_SPEC.md`.
+- **Pets**: 18 soft-3D PNG sprites in `public/assets/pets/` (3 species x neutral / worried, 9 accessory
+  overlays, 3 rule icons), wired through `src/assets/manifest.ts` (`SPRITES_AVAILABLE`). Validate a set with
+  `npm run sprites:check`; spec and prompts in `docs/art/SPRITE_SPEC.md`. With the flag off, placeholders
+  (circle + ears + letter) are used.
 
 ## Font
 
