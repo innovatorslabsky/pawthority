@@ -124,6 +124,7 @@ try {
 
   // ---------- A. boot goes straight to the shift, seeded + deterministic ----------
   const a1 = await open('?debug=1&seed=42');
+  check('page title is Pawthority', (await a1.title()) === 'Pawthority', await a1.title());
   check('boot goes straight into Shift (no menu)', await shift(a1, 'true'));
   check('Boot scene is not left running', await a1.evaluate(() => !window.__PHASER_GAME__.scene.isActive('Boot')));
   check(

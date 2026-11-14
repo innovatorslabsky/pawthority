@@ -1,11 +1,11 @@
-# Stamp Shift (working title)
+# Pawthority
 
 Fast rule-based decision game: you are a customs officer for pets. A shift is 12 pets;
 read the rule in the banner, then **LET IN** or **DENY** before the patience bar runs out.
 
 P0 goal: test one hypothesis — *does fast rule-based deciding keep a player for 3+ minutes?*
 
-> "Stamp Shift" is a placeholder name; the final name is decided later.
+> Pawthority is the final name. It was developed under the working title "Stamp Shift", which clashed with an existing game.
 
 ## Run
 
