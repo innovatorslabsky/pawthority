@@ -1,26 +1,52 @@
 import Phaser from 'phaser';
+import { mulberry32 } from './rng';
 
 export const W = 540;
 export const H = 960;
-export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+// Self-hosted Fredoka (OFL), see src/assets/fonts. System fonts only as fallback.
+export const FONT = '"Fredoka", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
 export const COLORS = {
+  // Papers and ink
+  ink: 0x1f2b4d,
+  paper: 0xf6ebcf,
+  paperShade: 0xe3d2a4,
+  paperEdge: 0xb89c62,
+  // Woods
+  woodLight: 0xd3a26a,
+  woodMid: 0xa8744a,
+  woodDark: 0x5a3b28,
+  woodDeep: 0x2a1b12,
+  // Stamp inks
+  green: 0x2f9e57,
+  greenDark: 0x1c6b3a,
+  red: 0xd2453d,
+  redDark: 0x8f2b26,
+  gold: 0xffc83d,
+  goldDark: 0xb98a00,
+  grey: 0x8c8f99,
+  greyDark: 0x5c606b,
+  // Debug overlay
   bg: 0x1b2433,
   panel: 0x243247,
   panelEdge: 0x3a4d6b,
-  desk: 0x5b4636,
-  green: 0x2fb457,
-  greenDark: 0x1d7a3a,
-  red: 0xd94a4a,
-  redDark: 0x9a2f2f,
-  gold: 0xffc83d,
-  grey: 0x59606b,
-  greyDark: 0x3b4048,
-  ink: 0x2b2236,
 } as const;
+
+export const INK = '#1f2b4d';
+export const CREAM = '#fff4d6';
 
 export function hex(n: number): string {
   return `#${n.toString(16).padStart(6, '0')}`;
+}
+
+/** Shrinks a Text object's font size until it fits `maxW`. */
+export function fitText(t: Phaser.GameObjects.Text, maxW: number, minSize = 14): Phaser.GameObjects.Text {
+  let size = parseInt(String(t.style.fontSize), 10);
+  while (t.width > maxW && size > minSize) {
+    size -= 2;
+    t.setFontSize(size);
+  }
+  return t;
 }
 
 export interface ButtonOpts {
@@ -34,6 +60,8 @@ export interface ButtonOpts {
   hint?: string;
   onPress: () => void;
   labelSize?: number;
+  /** Wooden stamp handle above the face (default true). */
+  handle?: boolean;
 }
 
 export interface Button {
@@ -42,40 +70,130 @@ export interface Button {
   setEnabled(on: boolean): void;
 }
 
-/** Big tap target: rounded rect + label, works with touch and mouse. */
+/**
+ * Runs `draw` once into a Graphics and bakes it to a texture (Canvas path, so no
+ * gradients; fine for flat shapes). Static Graphics are re-tessellated every frame
+ * if left on screen, which was measurable in headless software GL.
+ */
+export function bakeGraphics(
+  scene: Phaser.Scene,
+  key: string,
+  w: number,
+  h: number,
+  draw: (g: Phaser.GameObjects.Graphics) => void,
+): void {
+  if (scene.textures.exists(key)) return;
+  // Draw into a CanvasTexture's own canvas, then refresh() to upload it to the GPU.
+  // (Graphics.generateTexture(key) created textures that rendered partly missing here.)
+  const tex = scene.textures.createCanvas(key, w, h);
+  if (!tex) throw new Error(`could not create canvas texture ${key}`);
+  const g = scene.make.graphics({}, false);
+  draw(g);
+  g.generateTexture(tex.canvas, w, h);
+  g.destroy();
+  tex.refresh();
+}
+
+const BTN_PAD = { x: 14, top: 56, top0: 12, bottom: 26 } as const;
+
+/** Bakes one rubber-stamp face (shadow, optional handle, rubber, ink border). */
+function bakeButtonFace(
+  scene: Phaser.Scene,
+  o: ButtonOpts,
+  fill: number,
+  shade: number,
+  grey: boolean,
+): { key: string; ox: number; oy: number } {
+  const handle = o.handle !== false;
+  const top = handle ? BTN_PAD.top : BTN_PAD.top0;
+  const tw = o.w + BTN_PAD.x * 2;
+  const th = top + o.h + BTN_PAD.bottom;
+  const ox = BTN_PAD.x + o.w / 2; // face centre inside the texture
+  const oy = top + o.h / 2;
+  const key = `btn-${o.w}x${o.h}-${fill.toString(16)}-${handle ? 'h' : 'n'}${grey ? '-off' : ''}`;
+  bakeGraphics(scene, key, tw, th, (g) => {
+    const hw = o.w / 2;
+    const hh = o.h / 2;
+    // Soft drop shadow on the desk.
+    g.fillStyle(0x000000, 0.35);
+    g.fillRoundedRect(ox - hw + 4, oy - hh + 14, o.w, o.h, 22);
+    // Wooden handle on a metal ferrule (pokes out above the hit area).
+    if (handle) {
+      g.fillStyle(0xc9ced6, 1);
+      g.fillRoundedRect(ox - 30, oy - hh - 12, 60, 18, 4);
+      g.lineStyle(3, COLORS.ink, 1);
+      g.strokeRoundedRect(ox - 30, oy - hh - 12, 60, 18, 4);
+      g.fillStyle(COLORS.woodMid, 1);
+      g.fillRoundedRect(ox - 50, oy - hh - 50, 100, 42, 17);
+      g.fillStyle(COLORS.woodLight, 0.85);
+      g.fillRoundedRect(ox - 40, oy - hh - 45, 80, 8, 4);
+      g.lineStyle(3, COLORS.ink, 1);
+      g.strokeRoundedRect(ox - 50, oy - hh - 50, 100, 42, 17);
+    }
+    // Rubber thickness (darker band under the face).
+    g.fillStyle(shade, 1);
+    g.fillRoundedRect(ox - hw, oy - hh + 9, o.w, o.h, 22);
+    // Face.
+    g.fillStyle(fill, 1);
+    g.fillRoundedRect(ox - hw, oy - hh, o.w, o.h, 22);
+    // Rubber texture: a fixed scatter of light / dark specks.
+    const rng = mulberry32(o.w * 31 + o.h);
+    for (let i = 0; i < 46; i++) {
+      const px = ox - hw + 14 + rng() * (o.w - 28);
+      const py = oy - hh + 12 + rng() * (o.h - 24);
+      g.fillStyle(rng() > 0.5 ? 0xffffff : 0x000000, 0.1);
+      g.fillCircle(px, py, 1 + rng() * 2.2);
+    }
+    // Ink border + inner ring.
+    g.lineStyle(6, COLORS.ink, 1);
+    g.strokeRoundedRect(ox - hw, oy - hh, o.w, o.h, 22);
+    g.lineStyle(2, 0xfff4d6, 0.6);
+    g.strokeRoundedRect(ox - hw + 11, oy - hh + 11, o.w - 22, o.h - 22, 14);
+  });
+  return { key, ox, oy };
+}
+
+/** Rubber-stamp button: wooden handle, ink-bordered rubber face. Touch + mouse. */
 export function makeButton(scene: Phaser.Scene, o: ButtonOpts): Button {
   const root = scene.add.container(o.x, o.y);
-  const g = scene.add.graphics();
-  const draw = (fill: number, shade: number): void => {
-    g.clear();
-    g.fillStyle(shade, 1);
-    g.fillRoundedRect(-o.w / 2, -o.h / 2 + 8, o.w, o.h, 22);
-    g.fillStyle(fill, 1);
-    g.fillRoundedRect(-o.w / 2, -o.h / 2, o.w, o.h, 22);
+  // Buttons are deliberately not rotated: rotated images / texts inside them rendered with a
+  // corner missing in headless Chromium (software GL) with Phaser 4.2.1.
+  const face = scene.add.container(0, 0);
+  const art = scene.add.image(0, 0, '__DEFAULT');
+
+  const show = (fill: number, shade: number, grey: boolean): void => {
+    const { key, ox, oy } = bakeButtonFace(scene, o, fill, shade, grey);
+    const tex = scene.textures.get(key).getSourceImage();
+    art.setTexture(key).setOrigin(ox / tex.width, oy / tex.height);
   };
-  draw(o.color, o.shade);
+  show(o.color, o.shade, false);
+  face.add(art);
 
   const label = scene.add
-    .text(0, o.hint ? -12 : 0, o.label, {
+    .text(0, 0, o.label, {
       fontFamily: FONT,
-      fontSize: `${o.labelSize ?? 40}px`,
+      fontSize: `${o.labelSize ?? 42}px`,
       fontStyle: 'bold',
-      color: '#ffffff',
+      color: CREAM,
+      stroke: INK,
+      strokeThickness: 7,
     })
     .setOrigin(0.5);
-  root.add([g, label]);
+  face.add(label.setPosition(0, o.hint ? -10 : 0));
   if (o.hint) {
     const hint = scene.add
-      .text(0, 32, o.hint, { fontFamily: FONT, fontSize: '20px', color: '#ffffffcc' })
-      .setOrigin(0.5);
-    root.add(hint);
+      .text(0, 0, o.hint, { fontFamily: FONT, fontSize: '20px', fontStyle: '600', color: CREAM })
+      .setOrigin(0.5)
+      .setAlpha(0.9);
+    face.add(hint.setPosition(0, 34));
   }
+  root.add(face);
 
   const zone = scene.add.zone(o.x, o.y, o.w, o.h).setInteractive({ useHandCursor: true });
   let enabled = true;
   const press = (down: boolean): void => {
     scene.tweens.killTweensOf(root);
-    scene.tweens.add({ targets: root, scale: down ? 0.94 : 1, duration: 70 });
+    scene.tweens.add({ targets: root, scale: down ? 0.94 : 1, y: o.y + (down ? 6 : 0), duration: 70 });
   };
   zone.on('pointerdown', () => {
     if (!enabled) return;
@@ -90,8 +208,8 @@ export function makeButton(scene: Phaser.Scene, o: ButtonOpts): Button {
     zone,
     setEnabled(on: boolean) {
       enabled = on;
-      if (on) draw(o.color, o.shade);
-      else draw(COLORS.grey, COLORS.greyDark);
+      if (on) show(o.color, o.shade, false);
+      else show(COLORS.grey, COLORS.greyDark, true);
     },
   };
 }
