@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Accessory, Species } from '../data/rules';
 import { PET_TINT } from '../art/stage';
+import { wallShadowKey } from '../art/petlight';
 import { FONT, bakeGraphics } from '../ui';
 import {
   PET_FRAME,
@@ -134,9 +135,15 @@ export interface PetView {
    */
   container: Phaser.GameObjects.Container;
   setExpression(e: Expression): void;
+  /** Texture key of the soft wall-shadow silhouette for this pet, or null (placeholders). */
+  wallShadowKey: string | null;
 }
 
 const PLACEHOLDER_SIZE = 220;
+
+/** Pets are shown a bit larger than the 240x320 frame so they fill the booth (bottom-anchored, so they stay on the counter). */
+export const PET_SCALE = 1.12;
+export const PET_DISPLAY = { w: PET_FRAME.w * PET_SCALE, h: PET_FRAME.h * PET_SCALE } as const;
 
 /** Builds one pet: body (+ expression) with an optional accessory layer stacked on top. */
 export function createPetView(scene: Phaser.Scene, species: Species, accessory: Accessory): PetView {
@@ -148,7 +155,7 @@ export function createPetView(scene: Phaser.Scene, species: Species, accessory: 
     // Sit the body so its lowest part tucks behind the counter.
     face.container.setPosition(0, -PLACEHOLDER_SIZE * 0.41);
     container.add(face.container);
-    return { container, setExpression: (e) => face.setExpression(e) };
+    return { container, setExpression: (e) => face.setExpression(e), wallShadowKey: null };
   }
 
   // Real sprites: every layer shares one canvas size and registration, so the
@@ -156,13 +163,13 @@ export function createPetView(scene: Phaser.Scene, species: Species, accessory: 
   const body = scene.add
     .image(0, 0, base.key)
     .setOrigin(0.5, 1)
-    .setDisplaySize(PET_FRAME.w, PET_FRAME.h)
+    .setDisplaySize(PET_DISPLAY.w, PET_DISPLAY.h)
     .setTint(PET_TINT);
   container.add(body);
   const layer = accessoryLayer(species, accessory);
   if (layer) {
     container.add(
-      scene.add.image(0, 0, layer.key).setOrigin(0.5, 1).setDisplaySize(PET_FRAME.w, PET_FRAME.h).setTint(PET_TINT),
+      scene.add.image(0, 0, layer.key).setOrigin(0.5, 1).setDisplaySize(PET_DISPLAY.w, PET_DISPLAY.h).setTint(PET_TINT),
     );
   }
   return {
@@ -171,5 +178,6 @@ export function createPetView(scene: Phaser.Scene, species: Species, accessory: 
       const spec = petBase(species, e);
       if (spec.kind === 'image') body.setTexture(spec.key);
     },
+    wallShadowKey: wallShadowKey(base.key),
   };
 }

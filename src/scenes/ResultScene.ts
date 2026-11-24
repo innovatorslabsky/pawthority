@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CERT, TEX_CERT, TEX_DESK, ensureResultTextures } from '../art/stage';
 import { debug } from '../debug';
-import { COLORS, CREAM, FONT, H, INK, W, fitText, hex, makeButton, starPoints } from '../ui';
+import { COLORS, CREAM, FONT, H, INK, W, fitText, hex, makeButton, makeMuteButton, starPoints } from '../ui';
 
 export interface ResultData {
   score: number;
@@ -130,6 +130,8 @@ export class ResultScene extends Phaser.Scene {
       handle: false,
       onPress: () => this.say('Next shift: coming soon'),
     });
+
+    makeMuteButton(this);
 
     const kb = this.input.keyboard;
     if (kb) {

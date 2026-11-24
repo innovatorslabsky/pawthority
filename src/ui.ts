@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioState, onMuteChange, toggleMuted } from './audio';
 import { mulberry32 } from './rng';
 
 export const W = 540;
@@ -223,4 +224,65 @@ export function starPoints(outer: number, inner: number): Phaser.Math.Vector2[] 
     pts.push(new Phaser.Math.Vector2(Math.cos(a) * r, Math.sin(a) * r));
   }
   return pts;
+}
+
+/**
+ * Speaker toggle in the bottom-right corner (44x44 tap target; key M also works). It mutes everything:
+ * music and effects. The state lives in memory only (nothing is stored on the device).
+ */
+export function makeMuteButton(scene: Phaser.Scene): void {
+  const size = 44;
+  const x = W - 8 - size / 2;
+  const y = H - 8 - size / 2;
+  const key = (muted: boolean): string => (muted ? 'mute-off' : 'mute-on');
+  for (const muted of [false, true]) {
+    bakeGraphics(scene, key(muted), 52, 52, (g) => {
+      const c = 26;
+      g.fillStyle(0x000000, 0.28);
+      g.fillRoundedRect(c - 22 + 2, c - 22 + 4, 44, 44, 11);
+      g.fillStyle(COLORS.paper, 1);
+      g.fillRoundedRect(c - 22, c - 22, 44, 44, 11);
+      g.lineStyle(3.5, COLORS.ink, 1);
+      g.strokeRoundedRect(c - 22, c - 22, 44, 44, 11);
+      // Speaker: small box + cone.
+      g.fillStyle(COLORS.ink, 1);
+      g.fillRect(c - 13, c - 5, 7, 10);
+      g.fillPoints(
+        [
+          new Phaser.Math.Vector2(c - 7, c - 5),
+          new Phaser.Math.Vector2(c + 1, c - 12),
+          new Phaser.Math.Vector2(c + 1, c + 12),
+          new Phaser.Math.Vector2(c - 7, c + 5),
+        ],
+        true,
+      );
+      if (muted) {
+        g.lineStyle(4, COLORS.red, 1);
+        g.lineBetween(c + 6, c - 7, c + 16, c + 7);
+        g.lineBetween(c + 16, c - 7, c + 6, c + 7);
+      } else {
+        g.lineStyle(3, COLORS.ink, 1);
+        for (const r of [7, 12]) {
+          g.beginPath();
+          g.arc(c + 1, c, r, -0.9, 0.9);
+          g.strokePath();
+        }
+      }
+    });
+  }
+  const img = scene.add.image(x, y, key(audioState.muted)).setDepth(41);
+  const zone = scene.add.zone(x, y, size, size).setInteractive({ useHandCursor: true }).setDepth(42);
+  zone.on('pointerdown', () => {
+    toggleMuted();
+  });
+  const off = onMuteChange((muted) => img.setTexture(key(muted)));
+  const kb = scene.input.keyboard;
+  const onKey = (): void => {
+    toggleMuted();
+  };
+  kb?.on('keydown-M', onKey);
+  scene.events.once('shutdown', () => {
+    off();
+    kb?.off('keydown-M', onKey);
+  });
 }

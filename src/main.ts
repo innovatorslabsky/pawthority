@@ -28,7 +28,12 @@ const game = new Phaser.Game(config);
 // Lets the headless playtest (scripts/verify.mjs, /phaser-playtest) reach the game.
 // Only exposed in dev builds or with ?debug=1.
 if (import.meta.env.DEV || debug.enabled) {
-  (window as unknown as { __PHASER_GAME__: Phaser.Game }).__PHASER_GAME__ = game;
+  const w = window as unknown as { __PHASER_GAME__: Phaser.Game; __PAWTHORITY_AUDIO__?: unknown };
+  w.__PHASER_GAME__ = game;
+  // Audio inspection / offline render for tests and previews (separate chunk, never loaded otherwise).
+  void import('./audioPreview').then((m) => {
+    w.__PAWTHORITY_AUDIO__ = m.audioDebug;
+  });
 }
 
 export default game;
