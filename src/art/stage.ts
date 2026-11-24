@@ -101,22 +101,25 @@ function ensureCanvas(scene: Phaser.Scene, key: string, w: number, h: number, pa
  */
 function grade(c: C, w: number, h: number, oy: number): void {
   c.save();
+  // Only tint pixels that are already painted: the counter texture has a transparent strip above
+  // the counter top, and tinting it would lay a pale band across the pet's paws.
+  c.globalCompositeOperation = 'source-atop';
   c.translate(0, -oy);
-  // 1. Overall warm wash (sunlit, not flat white).
-  c.fillStyle = 'rgba(255,168,84,0.09)';
+  // 1. Overall warm wash (late-afternoon sun, not flat white).
+  c.fillStyle = 'rgba(255,146,60,0.13)';
   c.fillRect(0, oy, w, h);
-  // 2. Golden glow pouring in from the window.
-  const glow = c.createRadialGradient(110, 340, 20, 110, 340, 560);
-  glow.addColorStop(0, 'rgba(255,214,132,0.20)');
-  glow.addColorStop(0.5, 'rgba(255,200,120,0.09)');
-  glow.addColorStop(1, 'rgba(255,200,120,0)');
+  // 2. Golden glow pouring in from the window, falling off toward the right.
+  const glow = c.createRadialGradient(110, 340, 20, 110, 340, 620);
+  glow.addColorStop(0, 'rgba(255,208,120,0.30)');
+  glow.addColorStop(0.5, 'rgba(255,190,100,0.12)');
+  glow.addColorStop(1, 'rgba(255,190,100,0)');
   c.fillStyle = glow;
   c.fillRect(0, oy, w, h);
   // 3. Vignette: clear around the pet, warm dark brown toward the corners.
-  const vig = c.createRadialGradient(W / 2, 470, 210, W / 2, 470, 620);
-  vig.addColorStop(0, 'rgba(46,20,6,0)');
-  vig.addColorStop(0.55, 'rgba(46,20,6,0.16)');
-  vig.addColorStop(1, 'rgba(46,20,6,0.46)');
+  const vig = c.createRadialGradient(W / 2, 470, 240, W / 2, 470, 610);
+  vig.addColorStop(0, 'rgba(52,22,6,0)');
+  vig.addColorStop(0.5, 'rgba(52,22,6,0.2)');
+  vig.addColorStop(1, 'rgba(52,22,6,0.58)');
   c.fillStyle = vig;
   c.fillRect(0, oy, w, h);
   c.restore();
@@ -130,14 +133,14 @@ function drawWindow(c: C, rng: Rng): void {
   const w = 152;
   const h = 196;
 
-  // Light spilling from the window across the wall.
+  // Light spilling from the window across the wall (with a few dust motes floating in it).
   c.save();
   c.beginPath();
   c.rect(0, 0, W, 600);
   c.clip();
   const beam = lin(c, x + w, y, x + w + 260, y + 340, [
-    [0, 'rgba(255,236,176,0.55)'],
-    [1, 'rgba(255,226,160,0)'],
+    [0, 'rgba(255,230,160,0.62)'],
+    [1, 'rgba(255,220,140,0)'],
   ]);
   c.fillStyle = beam;
   c.beginPath();
@@ -148,80 +151,180 @@ function drawWindow(c: C, rng: Rng): void {
   c.lineTo(x + w, y + h - 10);
   c.closePath();
   c.fill();
+  for (let i = 0; i < 26; i++) {
+    const t = rng();
+    c.fillStyle = `rgba(255,244,205,${0.25 + rng() * 0.35})`;
+    c.beginPath();
+    c.arc(x + w + 20 + t * 190 + rng() * 40, y + 20 + t * 260 + rng() * 60, 0.8 + rng() * 1.3, 0, Math.PI * 2);
+    c.fill();
+  }
   c.restore();
 
-  shadow(c, 14, 6, 0.3);
-  c.fillStyle = lin(c, x, y, x, y + h, [
-    [0, '#9d6c41'],
-    [1, '#7a4f2c'],
-  ]);
-  rp(c, x - 9, y - 9, w + 18, h + 18, 12);
+  // Deep soft shadow the frame casts on the wall (gives the window real depth).
+  shadow(c, 20, 9, 0.42);
+  c.fillStyle = '#5e3418';
+  rp(c, x - 10, y - 10, w + 20, h + 20, 13);
   c.fill();
   noShadow(c);
-  c.strokeStyle = '#4a2f1b';
-  c.lineWidth = 3;
+  // Mahogany frame with a bevel: light top/left, dark bottom/right.
+  c.fillStyle = lin(c, x, y, x + w, y + h, [
+    [0, '#a0602d'],
+    [1, '#6a3a1a'],
+  ]);
+  rp(c, x - 10, y - 10, w + 20, h + 20, 13);
+  c.fill();
+  c.strokeStyle = 'rgba(255,214,150,0.55)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x - 8, y + h + 6);
+  c.lineTo(x - 8, y - 6);
+  c.lineTo(x + w + 6, y - 8);
+  c.stroke();
+  c.strokeStyle = 'rgba(30,12,2,0.6)';
+  c.beginPath();
+  c.moveTo(x + w + 8, y - 4);
+  c.lineTo(x + w + 8, y + h + 8);
+  c.lineTo(x - 4, y + h + 8);
+  c.stroke();
+  c.strokeStyle = '#3a1f0c';
+  c.lineWidth = 2.5;
+  rp(c, x - 10, y - 10, w + 20, h + 20, 13);
   c.stroke();
 
-  // Glass: sky, clouds, far rooftops.
+  // Glass: golden-hour sky, sun glow, warm clouds, layered rooftops.
   c.save();
   rp(c, x, y, w, h, 6);
   c.clip();
   c.fillStyle = lin(c, 0, y, 0, y + h, [
-    [0, '#8fcbe8'],
-    [0.7, '#d7eef6'],
-    [1, '#f3f9f4'],
+    [0, '#6fa6d6'],
+    [0.38, '#b4d0e4'],
+    [0.7, '#f7dca4'],
+    [1, '#f2b184'],
   ]);
   c.fillRect(x, y, w, h);
-  c.fillStyle = 'rgba(255,255,255,0.9)';
+  const sun = c.createRadialGradient(x + 38, y + h * 0.7, 4, x + 38, y + h * 0.7, 100);
+  sun.addColorStop(0, 'rgba(255,248,205,0.95)');
+  sun.addColorStop(0.35, 'rgba(255,226,150,0.5)');
+  sun.addColorStop(1, 'rgba(255,210,130,0)');
+  c.fillStyle = sun;
+  c.fillRect(x, y, w, h);
   for (const [cx, cy, rx] of [
     [x + 40, y + 46, 22],
     [x + 62, y + 40, 28],
-    [x + 100, y + 70, 24],
-    [x + 122, y + 64, 18],
+    [x + 100, y + 72, 24],
+    [x + 122, y + 66, 18],
   ] as const) {
+    c.fillStyle = 'rgba(255,238,214,0.92)';
     c.beginPath();
     c.ellipse(cx, cy, rx, rx * 0.5, 0, 0, Math.PI * 2);
     c.fill();
+    c.fillStyle = 'rgba(244,184,150,0.55)'; // peach underside
+    c.beginPath();
+    c.ellipse(cx, cy + rx * 0.22, rx * 0.9, rx * 0.26, 0, 0, Math.PI * 2);
+    c.fill();
   }
-  const roofs = ['#c9a98a', '#b4c7a2', '#d9b9a0', '#a9b9cf'];
-  let rx0 = x - 6;
-  for (let i = 0; rx0 < x + w; i++) {
-    const bw = 30 + rng() * 22;
-    const bh = 26 + rng() * 38;
-    c.fillStyle = roofs[i % roofs.length]!;
-    c.fillRect(rx0, y + h - bh, bw, bh);
-    c.fillStyle = 'rgba(255,255,255,0.35)';
-    c.fillRect(rx0 + 5, y + h - bh + 6, 5, 7);
-    c.fillRect(rx0 + 15, y + h - bh + 6, 5, 7);
-    rx0 += bw + 3;
-  }
+  // Two rows of rooftops: far (hazy) then near (darker, with lit windows).
+  const rows: Array<{ colors: string[]; minH: number; varH: number; alpha: number }> = [
+    { colors: ['#c7a3a8', '#b99aa6', '#c9aaa0'], minH: 38, varH: 34, alpha: 0.8 },
+    { colors: ['#9a6f66', '#8a665f', '#a67b6c', '#7f6670'], minH: 24, varH: 36, alpha: 1 },
+  ];
+  rows.forEach((row, ri) => {
+    let rx0 = x - 8;
+    for (let i = 0; rx0 < x + w; i++) {
+      const bw = 26 + rng() * 22;
+      const bh = row.minH + rng() * row.varH;
+      c.globalAlpha = row.alpha;
+      c.fillStyle = row.colors[i % row.colors.length]!;
+      c.fillRect(rx0, y + h - bh, bw, bh);
+      c.globalAlpha = 1;
+      if (ri === 1) {
+        for (let wy = y + h - bh + 6; wy < y + h - 6; wy += 11) {
+          for (let wx = rx0 + 5; wx < rx0 + bw - 6; wx += 9) {
+            if (rng() > 0.55) {
+              c.fillStyle = 'rgba(255,214,120,0.9)';
+              c.fillRect(wx, wy, 4, 5);
+            }
+          }
+        }
+      }
+      rx0 += bw + 2;
+    }
+  });
+  // Inner shadow from the frame: the glass sits recessed.
+  const top = lin(c, 0, y, 0, y + 30, [
+    [0, 'rgba(40,16,2,0.5)'],
+    [1, 'rgba(40,16,2,0)'],
+  ]);
+  c.fillStyle = top;
+  c.fillRect(x, y, w, 30);
+  const left = lin(c, x, 0, x + 24, 0, [
+    [0, 'rgba(40,16,2,0.38)'],
+    [1, 'rgba(40,16,2,0)'],
+  ]);
+  c.fillStyle = left;
+  c.fillRect(x, y, 24, h);
   // Glare streaks.
-  c.fillStyle = 'rgba(255,255,255,0.28)';
+  c.fillStyle = 'rgba(255,255,255,0.2)';
   c.beginPath();
-  c.moveTo(x + 14, y);
-  c.lineTo(x + 40, y);
-  c.lineTo(x + 10, y + h);
-  c.lineTo(x - 16, y + h);
+  c.moveTo(x + 22, y);
+  c.lineTo(x + 46, y);
+  c.lineTo(x + 18, y + h);
+  c.lineTo(x - 6, y + h);
   c.closePath();
   c.fill();
   c.restore();
 
-  // Muntins.
-  c.fillStyle = '#8a5a34';
+  // Muntins (wood with a highlight edge).
+  c.fillStyle = '#8a4f27';
   c.fillRect(x + w / 2 - 4, y, 8, h);
   c.fillRect(x, y + h * 0.46, w, 8);
+  c.fillStyle = 'rgba(255,214,150,0.5)';
+  c.fillRect(x + w / 2 - 4, y, 2, h);
+  c.fillRect(x, y + h * 0.46, w, 2);
 
-  // Sill + plant.
-  shadow(c, 8, 4, 0.3);
-  c.fillStyle = lin(c, 0, y + h + 6, 0, y + h + 22, [
-    [0, '#c99560'],
-    [1, '#9a6a40'],
+  // Curtains: terracotta panels with folds, tied back, hung from a brass rod.
+  const curtain = (cx0: number, dir: 1 | -1): void => {
+    const cw = 30;
+    const left0 = dir === 1 ? cx0 : cx0 - cw;
+    shadow(c, 8, 3, 0.35);
+    c.fillStyle = '#b4503a';
+    c.fillRect(left0, y - 14, cw, h + 24);
+    noShadow(c);
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = i % 2 === 0 ? 'rgba(255,170,130,0.28)' : 'rgba(70,16,6,0.35)';
+      c.fillRect(left0 + i * (cw / 5), y - 14, cw / 5 - 1, h + 24);
+    }
+    c.fillStyle = '#e9bf5c'; // tie-back
+    c.fillRect(left0 - 1, y + h * 0.58, cw + 2, 6);
+    c.fillStyle = 'rgba(30,12,2,0.4)';
+    c.fillRect(left0 - 1, y + h * 0.58 + 5, cw + 2, 2);
+  };
+  curtain(x - 22, 1);
+  curtain(x + w + 22, -1);
+  // Brass rod + finials.
+  c.fillStyle = lin(c, 0, y - 24, 0, y - 16, [
+    [0, '#f4d27e'],
+    [1, '#a8761f'],
   ]);
-  rp(c, x - 18, y + h + 6, w + 36, 17, 5);
+  c.fillRect(x - 36, y - 22, w + 72, 7);
+  c.beginPath();
+  c.arc(x - 38, y - 18, 6, 0, Math.PI * 2);
+  c.arc(x + w + 38, y - 18, 6, 0, Math.PI * 2);
+  c.fill();
+
+  // Sill: thick, with a lit top edge.
+  shadow(c, 10, 5, 0.4);
+  c.fillStyle = lin(c, 0, y + h + 8, 0, y + h + 30, [
+    [0, '#d9a066'],
+    [1, '#8a5430'],
+  ]);
+  rp(c, x - 24, y + h + 8, w + 48, 22, 6);
   c.fill();
   noShadow(c);
-  const px = x + 36;
-  const py = y + h + 8;
+  c.fillStyle = 'rgba(255,230,180,0.6)';
+  c.fillRect(x - 22, y + h + 9, w + 44, 2.5);
+  const px = x + 52;
+  const py = y + h + 10;
   c.fillStyle = '#3f8a50';
   for (const a of [-0.9, -0.4, 0.05, 0.5, 0.95]) {
     c.save();
@@ -232,6 +335,10 @@ function drawWindow(c: C, rng: Rng): void {
     c.fill();
     c.restore();
   }
+  c.fillStyle = 'rgba(180,230,160,0.35)';
+  c.beginPath();
+  c.ellipse(px - 4, py - 44, 4, 12, -0.4, 0, Math.PI * 2);
+  c.fill();
   c.fillStyle = '#c4673e';
   c.beginPath();
   c.moveTo(px - 17, py - 26);
@@ -249,35 +356,84 @@ function drawNoticeBoard(c: C, rng: Rng): void {
   const y = 252;
   const w = 128;
   const h = 150;
-  shadow(c, 12, 5, 0.3);
-  c.fillStyle = '#6a4326';
-  rp(c, x - 7, y - 7, w + 14, h + 14, 9);
+  // Frame: thick mahogany, bevelled, with a deep drop shadow on the wall.
+  shadow(c, 16, 8, 0.42);
+  c.fillStyle = '#5a3118';
+  rp(c, x - 9, y - 9, w + 18, h + 18, 10);
   c.fill();
   noShadow(c);
   c.fillStyle = lin(c, x, y, x + w, y + h, [
-    [0, '#cf9a62'],
-    [1, '#b27c47'],
+    [0, '#8e5428'],
+    [1, '#5a3118'],
+  ]);
+  rp(c, x - 9, y - 9, w + 18, h + 18, 10);
+  c.fill();
+  c.strokeStyle = 'rgba(255,214,150,0.5)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x - 7, y + h + 5);
+  c.lineTo(x - 7, y - 5);
+  c.lineTo(x + w + 5, y - 7);
+  c.stroke();
+  // Cork: richer, with three tones of speckle.
+  c.fillStyle = lin(c, x, y, x + w, y + h, [
+    [0, '#d9a468'],
+    [1, '#a8713d'],
   ]);
   rp(c, x, y, w, h, 5);
   c.fill();
-  for (let i = 0; i < 90; i++) {
-    c.fillStyle = rng() > 0.5 ? 'rgba(90,50,20,0.22)' : 'rgba(255,225,180,0.25)';
-    c.fillRect(x + rng() * w, y + rng() * h, 2, 2);
+  c.save();
+  rp(c, x, y, w, h, 5);
+  c.clip();
+  for (let i = 0; i < 230; i++) {
+    const r = rng();
+    c.fillStyle = r > 0.66 ? 'rgba(90,50,20,0.28)' : r > 0.33 ? 'rgba(255,230,185,0.3)' : 'rgba(150,90,40,0.3)';
+    c.fillRect(x + rng() * w, y + rng() * h, 1.5 + rng() * 1.5, 1.5 + rng() * 1.5);
   }
+  // Cork sits recessed inside the frame.
+  const itop = lin(c, 0, y, 0, y + 14, [
+    [0, 'rgba(30,12,2,0.45)'],
+    [1, 'rgba(30,12,2,0)'],
+  ]);
+  c.fillStyle = itop;
+  c.fillRect(x, y, w, 14);
+  const ileft = lin(c, x, 0, x + 12, 0, [
+    [0, 'rgba(30,12,2,0.35)'],
+    [1, 'rgba(30,12,2,0)'],
+  ]);
+  c.fillStyle = ileft;
+  c.fillRect(x, y, 12, h);
+  c.restore();
 
   const sheets: Array<[number, number, number, number, number, string]> = [
     [x + 10, y + 12, 50, 62, -0.07, '#fbf3dc'],
     [x + 68, y + 18, 48, 54, 0.05, '#dfeaf3'],
     [x + 26, y + 84, 62, 52, -0.03, '#f7e3dc'],
+    [x + 84, y + 84, 34, 44, 0.08, '#f4ecb8'],
   ];
+  // A sagging red string between two of the pins.
+  c.strokeStyle = 'rgba(190,50,40,0.85)';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(x + 36, y + 17);
+  c.quadraticCurveTo(x + 76, y + 46, x + 92, y + 23);
+  c.stroke();
   sheets.forEach(([sx, sy, sw, sh, rot, col], idx) => {
     c.save();
     c.translate(sx + sw / 2, sy + sh / 2);
     c.rotate(rot);
-    shadow(c, 5, 3, 0.3);
+    shadow(c, 7, 4, 0.5);
     c.fillStyle = col;
     c.fillRect(-sw / 2, -sh / 2, sw, sh);
     noShadow(c);
+    // Curled bottom-right corner.
+    c.fillStyle = 'rgba(0,0,0,0.12)';
+    c.beginPath();
+    c.moveTo(sw / 2, sh / 2 - 9);
+    c.lineTo(sw / 2, sh / 2);
+    c.lineTo(sw / 2 - 9, sh / 2);
+    c.closePath();
+    c.fill();
     c.fillStyle = 'rgba(31,43,77,0.55)';
     if (idx === 0) {
       // Paw print.
@@ -294,9 +450,21 @@ function drawNoticeBoard(c: C, rng: Rng): void {
         c.ellipse(dx, dy, 4, 5, 0, 0, Math.PI * 2);
         c.fill();
       }
+    } else if (idx === 3) {
+      c.fillStyle = 'rgba(180,60,40,0.75)'; // a little red "NO" stamp
+      c.beginPath();
+      c.arc(0, 2, 10, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(255,244,214,0.9)';
+      c.fillRect(-6, 0, 12, 4);
     } else {
       for (let i = 0; i < 5; i++) c.fillRect(-sw / 2 + 7, -sh / 2 + 9 + i * 9, sw - 14 - (i % 2) * 12, 2.5);
     }
+    // Pin with its own little cast shadow.
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.beginPath();
+    c.ellipse(1.8, -sh / 2 + 7, 4.2, 3, 0, 0, Math.PI * 2);
+    c.fill();
     c.fillStyle = '#d2453d';
     c.beginPath();
     c.arc(0, -sh / 2 + 5, 4.2, 0, Math.PI * 2);
@@ -311,8 +479,8 @@ function drawNoticeBoard(c: C, rng: Rng): void {
 
 function drawDeskArea(c: C, rng: Rng, y0: number, y1: number): void {
   c.fillStyle = lin(c, 0, y0, 0, y1, [
-    [0, '#5f4029'],
-    [1, '#352216'],
+    [0, '#6e4527'],
+    [1, '#3a2213'],
   ]);
   c.fillRect(0, y0, W, y1 - y0);
   // Planks running left-right.
@@ -322,7 +490,7 @@ function drawDeskArea(c: C, rng: Rng, y0: number, y1: number): void {
     c.fillStyle = 'rgba(255,225,180,0.07)';
     c.fillRect(0, y + 2.5, W, 1.5);
   }
-  grain(c, rng, 0, y0, W, y1 - y0, 160, 1.1);
+  grain(c, rng, 0, y0, W, y1 - y0, 220, 1.3);
   // Brass trim along the front edge of the counter.
   c.fillStyle = lin(c, 0, y0 - 6, 0, y0 + 6, [
     [0, '#f0cd75'],
@@ -334,29 +502,52 @@ function drawDeskArea(c: C, rng: Rng, y0: number, y1: number): void {
 
 function paintBackground(c: C): void {
   const rng = mulberry32(0x57a11);
-  // Wall.
+  // Wall: golden plaster with soft stripes, a darker wainscot below a picture rail.
   c.fillStyle = lin(c, 0, 0, 0, 640, [
-    [0, '#f1e3bf'],
-    [1, '#dcc495'],
+    [0, '#f2d79c'],
+    [1, '#d8a45f'],
   ]);
   c.fillRect(0, 0, W, 700);
   for (let x = 0; x < W; x += 54) {
-    c.fillStyle = 'rgba(150,110,60,0.07)';
+    c.fillStyle = 'rgba(120,70,20,0.09)';
     c.fillRect(x, 0, 26, 700);
+    c.fillStyle = 'rgba(255,240,200,0.07)';
+    c.fillRect(x + 26, 0, 2, 700);
   }
   // Wallpaper speckle.
-  for (let i = 0; i < 260; i++) {
-    c.fillStyle = 'rgba(120,85,40,0.07)';
+  for (let i = 0; i < 320; i++) {
+    c.fillStyle = 'rgba(110,70,30,0.08)';
     c.fillRect(rng() * W, rng() * 640, 2, 2);
   }
+  // Wainscot: richer wood panels with a lit rail, behind the counter props and the pet's lower body.
+  const WS = 536;
+  c.fillStyle = lin(c, 0, WS, 0, 600, [
+    [0, '#b2702f'],
+    [1, '#8a5222'],
+  ]);
+  c.fillRect(0, WS, W, 600 - WS);
+  for (let x = 0; x < W; x += 90) {
+    c.fillStyle = 'rgba(40,16,4,0.45)';
+    c.fillRect(x, WS, 2.5, 64);
+    c.fillStyle = 'rgba(255,214,150,0.22)';
+    c.fillRect(x + 2.5, WS, 1.5, 64);
+    c.strokeStyle = 'rgba(40,16,4,0.3)';
+    c.lineWidth = 1.5;
+    c.strokeRect(x + 12, WS + 14, 66, 42);
+  }
+  grain(c, rng, 0, WS, W, 64, 60, 1);
+  c.fillStyle = '#6a3b19'; // rail
+  c.fillRect(0, WS - 7, W, 9);
+  c.fillStyle = 'rgba(255,224,170,0.55)';
+  c.fillRect(0, WS - 7, W, 2);
+  const rail = lin(c, 0, WS + 2, 0, WS + 18, [
+    [0, 'rgba(30,10,0,0.4)'],
+    [1, 'rgba(30,10,0,0)'],
+  ]);
+  c.fillStyle = rail;
+  c.fillRect(0, WS + 2, W, 16);
   drawWindow(c, rng);
   drawNoticeBoard(c, rng);
-  // Warm vignette keeps the eye on the booth.
-  const v = c.createRadialGradient(W / 2, 430, 150, W / 2, 430, 520);
-  v.addColorStop(0, 'rgba(255,240,200,0.10)');
-  v.addColorStop(1, 'rgba(90,55,20,0.30)');
-  c.fillStyle = v;
-  c.fillRect(0, 0, W, 740);
   // Player desk.
   drawDeskArea(c, rng, 746, H);
   const dv = c.createRadialGradient(W / 2, 860, 100, W / 2, 860, 420);
@@ -409,11 +600,19 @@ function paintCounter(c: C): void {
 
   // Counter top (a slab seen slightly from above).
   c.fillStyle = lin(c, 0, Y(596), 0, Y(642), [
-    [0, '#e6b97f'],
-    [1, '#c18e56'],
+    [0, '#f4bf74'],
+    [1, '#c98943'],
   ]);
   c.fillRect(-4, Y(596), W + 8, 46);
-  grain(c, rng, 0, Y(596), W, 46, 90, 0.9);
+  grain(c, rng, 0, Y(596), W, 46, 120, 1.25);
+  // Soft reflection of the window light on the polished top.
+  const sheen = lin(c, 0, 0, W, 0, [
+    [0, 'rgba(255,236,190,0.38)'],
+    [0.45, 'rgba(255,236,190,0.05)'],
+    [1, 'rgba(255,236,190,0)'],
+  ]);
+  c.fillStyle = sheen;
+  c.fillRect(0, Y(598), W, 20);
   c.fillStyle = 'rgba(255,250,235,0.55)';
   c.fillRect(0, Y(596), W, 3);
   // Front lip.
@@ -424,19 +623,37 @@ function paintCounter(c: C): void {
 
   // Fascia with vertical boards.
   c.fillStyle = lin(c, 0, Y(647), 0, Y(748), [
-    [0, '#b27c4c'],
-    [1, '#8a5a36'],
+    [0, '#a8622f'],
+    [1, '#7a4421'],
   ]);
   c.fillRect(0, Y(647), W, 101);
-  grain(c, rng, 0, Y(647), W, 101, 120, 1);
+  grain(c, rng, 0, Y(647), W, 101, 150, 1.3);
   for (let x = 34; x < W; x += 68) {
     c.fillStyle = 'rgba(40,22,10,0.55)';
     c.fillRect(x, Y(647), 2.5, 101);
     c.fillStyle = 'rgba(255,225,180,0.18)';
     c.fillRect(x + 2.5, Y(647), 1.5, 101);
   }
+  // Raised panels on each board below the tray (lit top/left, dark bottom/right bevel).
+  for (let x = 34; x < W; x += 68) {
+    const px0 = x + 8;
+    const pw = 52;
+    const py0 = Y(712);
+    const ph = 22;
+    c.fillStyle = 'rgba(255,210,150,0.28)';
+    c.fillRect(px0, py0, pw, 2);
+    c.fillRect(px0, py0, 2, ph);
+    c.fillStyle = 'rgba(30,12,2,0.5)';
+    c.fillRect(px0, py0 + ph - 2, pw, 2);
+    c.fillRect(px0 + pw - 2, py0, 2, ph);
+    c.fillStyle = '#e9bf5c';
+    c.beginPath();
+    c.arc(px0 + 5, py0 + 5, 1.6, 0, Math.PI * 2);
+    c.arc(px0 + pw - 5, py0 + 5, 1.6, 0, Math.PI * 2);
+    c.fill();
+  }
   // Lower trim + soft shadow thrown onto the desk.
-  c.fillStyle = '#6c4527';
+  c.fillStyle = '#54301a';
   c.fillRect(0, Y(740), W, 8);
   const sh = lin(c, 0, Y(748), 0, Y(768), [
     [0, 'rgba(0,0,0,0.45)'],

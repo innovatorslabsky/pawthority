@@ -11,8 +11,9 @@ import {
   TEX_SHADOW,
   ensureStageTextures,
 } from '../art/stage';
+import { WALL_SHADOW } from '../art/petlight';
 import { ruleIcon } from '../assets/manifest';
-import { createPetView, createVisual, type PetView } from '../assets/render';
+import { PET_SCALE, createPetView, createVisual, type PetView } from '../assets/render';
 import { P0_RULE } from '../data/rules';
 import {
   MAX_STRIKES,
@@ -24,7 +25,7 @@ import {
 } from '../data/shift';
 import { debug } from '../debug';
 import { getSeedString } from '../rng';
-import { COLORS, FONT, H, INK, W, bakeGraphics, fitText, hex, makeButton } from '../ui';
+import { COLORS, FONT, H, INK, W, bakeGraphics, fitText, hex, makeButton, makeMuteButton } from '../ui';
 
 type State = 'idle' | 'entering' | 'waiting' | 'resolving' | 'done';
 type Decision = 'in' | 'deny' | 'timeout';
@@ -32,8 +33,13 @@ type Decision = 'in' | 'deny' | 'timeout';
 const ENTER_MS = 300;
 const RESOLVE_MS = 260; // time the stamp / flash stays visible
 const EXIT_MS = 170;
+// The stamp comes down in 170 ms (was 200) so its impact lands with a visible beat before the pet
+// leaves; the 260 ms + 170 ms pet turnaround, and so when the next decision is possible, is unchanged.
+const STAMP_MS = 170;
+/** Where the wall shadow falls relative to the pet: away from the window (right and down). */
+const WALL_SHADOW_OFFSET = { x: 14, y: 5 } as const;
 
-const DEPTH = { bg: 0, pet: 10, counter: 20, shadow: 21, bar: 25, stamp: 30, ui: 40, flash: 100 } as const;
+const DEPTH = { bg: 0, pet: 10, counter: 20, shadow: 21, bar: 25, stamp: 30, fx: 32, impact: 33, ui: 40, flash: 100 } as const;
 
 export class ShiftScene extends Phaser.Scene {
   private rule = P0_RULE;
@@ -52,8 +58,12 @@ export class ShiftScene extends Phaser.Scene {
   private petRoot: Phaser.GameObjects.Container | null = null;
   private petView: PetView | null = null;
   private stampRoot: Phaser.GameObjects.Container | null = null;
+  private stamps!: { approved: Phaser.GameObjects.Container; denied: Phaser.GameObjects.Container };
   private shadow: Phaser.GameObjects.Image | null = null;
   private flash!: Phaser.GameObjects.Rectangle;
+  private impact!: Phaser.GameObjects.Rectangle;
+  private ring!: Phaser.GameObjects.Image;
+  private dots: Phaser.GameObjects.Image[] = [];
   private bar!: Phaser.GameObjects.Graphics;
   private scoreText!: Phaser.GameObjects.Text;
   private streakText!: Phaser.GameObjects.Text;
@@ -85,6 +95,15 @@ export class ShiftScene extends Phaser.Scene {
     this.buildPatienceBar();
     this.buildButtons();
     this.buildKeys();
+    makeMuteButton(this);
+    this.bakeFx();
+    this.buildStamps();
+
+    // Cream "impact frame" for the stamp slam, drawn above the booth but below the HUD.
+    this.impact = this.add
+      .rectangle(W / 2, H / 2, W, H, 0xfff1cf, 1)
+      .setAlpha(0)
+      .setDepth(DEPTH.impact);
 
     // Red "wrong" flash sits above everything in this scene.
     this.flash = this.add
@@ -103,6 +122,56 @@ export class ShiftScene extends Phaser.Scene {
     this.add.image(0, 0, TEX_BG).setOrigin(0, 0).setDepth(DEPTH.bg);
     // The counter is drawn over the pet's lower body so the pet stands behind it.
     this.add.image(0, COUNTER_Y, TEX_COUNTER).setOrigin(0, 0).setDepth(DEPTH.counter);
+  }
+
+  /**
+   * The two ink stamps are built once and reused. Creating a Text per decision cost a visible hitch on
+   * the first stamp (canvas text texture creation + GPU upload), so they are drawn invisibly for a moment
+   * here, while nothing is on screen, to get their textures uploaded ahead of time.
+   */
+  private buildStamps(): void {
+    const make = (letIn: boolean): Phaser.GameObjects.Container => {
+      const color = letIn ? COLORS.green : COLORS.red;
+      const box = this.add.container(W / 2, PET_BASE_Y - 108).setDepth(DEPTH.stamp).setAngle(-9).setAlpha(0.003);
+      const g = this.add.graphics();
+      g.fillStyle(0xfff4d6, 0.6);
+      g.fillRoundedRect(-128, -44, 256, 88, 14);
+      g.lineStyle(8, color, 0.95);
+      g.strokeRoundedRect(-128, -44, 256, 88, 14);
+      g.lineStyle(2.5, color, 0.95);
+      g.strokeRoundedRect(-116, -32, 232, 64, 8);
+      const t = this.add
+        .text(0, 1, letIn ? 'APPROVED' : 'DENIED', {
+          fontFamily: FONT,
+          fontSize: '42px',
+          fontStyle: 'bold',
+          color: hex(color),
+        })
+        .setOrigin(0.5);
+      box.add([g, t]);
+      return box;
+    };
+    this.stamps = { approved: make(true), denied: make(false) };
+    // 0.003 alpha is invisible but still rendered, which uploads the textures; hide them after a moment.
+    this.time.delayedCall(150, () => {
+      this.stamps.approved.setAlpha(0);
+      this.stamps.denied.setAlpha(0);
+    });
+  }
+
+  /** Tiny shared textures for the stamp impact (tinted per use). */
+  private bakeFx(): void {
+    bakeGraphics(this, 'fx-ring', 140, 140, (g) => {
+      g.lineStyle(10, 0xffffff, 1);
+      g.strokeCircle(70, 70, 60);
+    });
+    bakeGraphics(this, 'fx-dot', 16, 16, (g) => {
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(8, 8, 7);
+    });
+    // One ring and eight dots, created once and reused by every impact (nothing is allocated mid-stamp).
+    this.ring = this.add.image(0, 0, 'fx-ring').setAlpha(0).setDepth(DEPTH.fx);
+    this.dots = Array.from({ length: 8 }, () => this.add.image(0, 0, 'fx-dot').setAlpha(0).setDepth(DEPTH.fx));
   }
 
   /** Rule shown as a pinned paper card (not rotated: rotated textured objects rendered with a corner missing in headless software GL). */
@@ -254,9 +323,29 @@ export class ShiftScene extends Phaser.Scene {
 
     const root = this.add.container(W + 260, PET_BASE_Y).setDepth(DEPTH.pet);
     const view = createPetView(this, pet.species, pet.accessory);
+    // Soft silhouette shadow on the wall, first child so it sits behind the pet and travels with it.
+    if (view.wallShadowKey) {
+      root.add(
+        this.add
+          .image(WALL_SHADOW_OFFSET.x, WALL_SHADOW_OFFSET.y, view.wallShadowKey)
+          .setOrigin(0.5, (WALL_SHADOW.pad + WALL_SHADOW.h - WALL_SHADOW.pad * 2) / WALL_SHADOW.h)
+          .setScale(PET_SCALE)
+          .setAlpha(0.36),
+      );
+    }
     root.add(view.container);
-    // Stretched while sliding in; squashes on landing.
-    view.container.setScale(1.06, 0.95);
+    // The pet hops in: two bounces inside the unchanged 300 ms slide (4 x 75 ms), stretching on the
+    // way up and squashing on the way down, landing exactly when the slide ends.
+    this.tweens.add({
+      targets: view.container,
+      y: -16,
+      scaleX: 0.96,
+      scaleY: 1.06,
+      duration: 75,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Sine.easeOut',
+    });
     // Soft contact shadow on the counter top; it travels with the pet.
     const shadow = this.add
       .image(W + 260, SHADOW_Y, TEX_SHADOW)
@@ -294,15 +383,12 @@ export class ShiftScene extends Phaser.Scene {
       ease: 'Back.easeOut',
       onComplete: () => {
         if (this.state !== 'waiting') return;
-        this.tweens.add({
-          targets: body,
-          y: -5,
-          scaleY: 1.012,
-          duration: 560,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
+        // Idle: bob, breathe and sway on three different periods so it never looks mechanical.
+        // (Position and scale only: no rotation, rotated textures glitched in software GL.)
+        const idle = { yoyo: true, repeat: -1, ease: 'Sine.easeInOut' } as const;
+        this.tweens.add({ targets: body, y: -4, duration: 640, ...idle });
+        this.tweens.add({ targets: body, scaleX: 0.99, scaleY: 1.022, duration: 940, ...idle });
+        this.tweens.add({ targets: body, x: 2.5, duration: 1700, ...idle });
       },
     });
   }
@@ -329,8 +415,18 @@ export class ShiftScene extends Phaser.Scene {
     if (shadow) this.tweens.killTweensOf(shadow);
     root.x = W / 2;
     shadow?.setX(W / 2);
-    view.container.setPosition(0, 0).setScale(1);
-    if (d === 'deny') view.setExpression('worried');
+    const body = view.container;
+    body.setPosition(0, 0).setScale(1);
+    // Exit reaction, all inside the existing 260 ms resolve window: happy hop when let in,
+    // worried face and a droop when denied (or kept waiting too long).
+    if (letIn) {
+      this.tweens.add({ targets: body, y: -18, scaleX: 0.96, scaleY: 1.06, duration: 110, yoyo: true, ease: 'Sine.easeOut' });
+    } else {
+      view.setExpression('worried');
+      this.tweens.add({ targets: body, y: 4, scaleX: 1.04, scaleY: 0.93, duration: 120, ease: 'Back.easeOut' });
+    }
+    // A wrong call also makes the pet flinch sideways.
+    if (!right) this.tweens.add({ targets: body, x: 5, duration: 45, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
     debug.decision(right, byPlayer);
 
     if (right) {
@@ -338,9 +434,7 @@ export class ShiftScene extends Phaser.Scene {
       this.correct++;
       this.streak++;
       this.bestStreak = Math.max(this.bestStreak, this.streak);
-      this.showStamp(letIn);
-      this.cameras.main.shake(120, 0.004);
-      this.sfx.stamp();
+      this.showStamp(letIn); // the shake, thud and impact frame fire when the stamp lands
     } else {
       this.strikes++;
       this.streak = 0;
@@ -362,7 +456,7 @@ export class ShiftScene extends Phaser.Scene {
         ease: 'Cubic.easeIn',
         onComplete: () => {
           root.destroy();
-          stamp?.destroy();
+          if (stamp) stamp.setAlpha(0).setPosition(W / 2, PET_BASE_Y - 108); // reused, not destroyed
           shadow?.destroy();
           if (this.shadow === shadow) this.shadow = null;
           if (this.petRoot === root) this.petRoot = null;
@@ -378,28 +472,49 @@ export class ShiftScene extends Phaser.Scene {
   /** Ink stamp slammed onto the pet's chest, above the counter. */
   private showStamp(letIn: boolean): void {
     const color = letIn ? COLORS.green : COLORS.red;
-    const stamp = this.add.container(W / 2, PET_BASE_Y - 104).setDepth(DEPTH.stamp);
-    const g = this.add.graphics();
-    g.fillStyle(0xfff4d6, 0.6);
-    g.fillRoundedRect(-128, -44, 256, 88, 14);
-    g.lineStyle(8, color, 0.95);
-    g.strokeRoundedRect(-128, -44, 256, 88, 14);
-    g.lineStyle(2.5, color, 0.95);
-    g.strokeRoundedRect(-116, -32, 232, 64, 8);
-    const t = this.add
-      .text(0, 1, letIn ? 'APPROVED' : 'DENIED', {
-        fontFamily: FONT,
-        fontSize: '42px',
-        fontStyle: 'bold',
-        color: hex(color),
-      })
-      .setOrigin(0.5);
-    stamp.add([g, t]);
-    stamp.setAngle(-9).setScale(2).setAlpha(0);
+    const stamp = letIn ? this.stamps.approved : this.stamps.denied;
+    this.tweens.killTweensOf(stamp);
+    stamp.setPosition(W / 2, PET_BASE_Y - 108).setScale(2.3).setAlpha(0);
     this.stampRoot = stamp;
-    // Scale 2.0 -> 1.0 in 200 ms.
-    this.tweens.add({ targets: stamp, scale: 1, duration: 200, ease: 'Cubic.easeIn' });
-    this.tweens.add({ targets: stamp, alpha: 1, duration: 80 });
+    this.sfx.slam();
+    // Comes down fast and accelerating (Cubic.easeIn) so it hits hard.
+    this.tweens.add({ targets: stamp, scale: 1, duration: STAMP_MS, ease: 'Cubic.easeIn' });
+    this.tweens.add({ targets: stamp, alpha: 1, duration: 70 });
+    this.time.delayedCall(STAMP_MS, () => this.stampImpact(stamp, color));
+  }
+
+  /** The beat when the stamp lands: thud, tiny shake, cream flash, squash, ink ring and splatter. */
+  private stampImpact(stamp: Phaser.GameObjects.Container, color: number): void {
+    if (this.stampRoot !== stamp) return; // the pet already left
+    this.sfx.stamp();
+    this.cameras.main.shake(120, 0.004);
+    this.impact.setAlpha(0.24);
+    this.tweens.add({ targets: this.impact, alpha: 0, duration: 90 });
+    this.tweens.add({ targets: stamp, scaleX: 1.07, scaleY: 0.9, duration: 55, yoyo: true, ease: 'Quad.easeOut' });
+
+    const ring = this.ring;
+    this.tweens.killTweensOf(ring);
+    ring.setPosition(stamp.x, stamp.y).setTint(color).setAlpha(0.75).setScale(0.55);
+    this.tweens.add({ targets: ring, scale: 1.9, alpha: 0, duration: 230, ease: 'Quad.easeOut' });
+    this.dots.forEach((dot, i) => {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const dist = 52 + (i % 3) * 14;
+      this.tweens.killTweensOf(dot);
+      dot
+        .setPosition(stamp.x + Math.cos(a) * 70, stamp.y + Math.sin(a) * 34)
+        .setTint(color)
+        .setAlpha(0.85)
+        .setScale(0.9);
+      this.tweens.add({
+        targets: dot,
+        x: stamp.x + Math.cos(a) * (70 + dist),
+        y: stamp.y + Math.sin(a) * (34 + dist * 0.5),
+        alpha: 0,
+        scale: 0.25,
+        duration: 240,
+        ease: 'Quad.easeOut',
+      });
+    });
   }
 
   private finish(failed: boolean): void {

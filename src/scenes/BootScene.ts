@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
+import { lightPetSprites } from '../art/petlight';
 import { allImageSpecs } from '../assets/manifest';
 import { debug } from '../debug';
+import { music } from '../music';
 
 /**
  * No menu: loads what the manifest lists (pet sprites once they exist) and the
@@ -17,6 +19,10 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     const go = (): void => {
+      lightPetSprites(this); // one-off: window light, rim and wall shadow baked into the pet textures
+      // Background music: attaches to Phaser's AudioContext and starts once the browser allows audio
+      // (the first tap / key press), then loops for the whole session.
+      if (this.sound instanceof Phaser.Sound.WebAudioSoundManager) music.ensure(this.sound.context);
       if (debug.enabled) this.scene.launch('Debug');
       this.scene.start('Shift');
     };

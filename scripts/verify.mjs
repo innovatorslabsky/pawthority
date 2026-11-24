@@ -72,6 +72,7 @@ try {
 
   const shift = (page, expr) =>
     page.evaluate(`(() => { const s = window.__PHASER_GAME__.scene.getScene('Shift'); return ${expr}; })()`);
+  const S_SHIFT = "window.__PHASER_GAME__.scene.getScene('Shift')";
   const resultData = (page) =>
     page.evaluate(() => window.__PHASER_GAME__.scene.getScene('Result').data0);
 
@@ -280,6 +281,40 @@ try {
   const m = /1st decision\s+(\d+) ms/.exec(gText);
   check('ms to first decision recorded', !!m && Number(m[1]) >= 300 && Number(m[1]) < 3000, m ? `${m[1]} ms` : gText);
   await g.close();
+
+  // ---------- P2: pet presentation, impact effects, music + mute ----------
+  const au = await open('?debug=1&seed=11');
+  await au.waitForFunction(() => window.__PAWTHORITY_AUDIO__, null, { timeout: 10000 });
+  await waitInput(au);
+  check(
+    'pet has a soft wall shadow behind it (lit sprites)',
+    await shift(au, "s.petView.wallShadowKey !== null && s.petRoot.list[0].texture.key.startsWith('wallshadow-') && s.petRoot.list[0].alpha > 0.2"),
+  );
+  check(
+    'stamp + impact effects are built once and reused',
+    await shift(au, 's.stamps.approved && s.stamps.denied && s.ring && s.dots.length === 8'),
+  );
+  const audioStats = () => au.evaluate(() => window.__PAWTHORITY_AUDIO__.music.stats());
+  await au.keyboard.press('d'); // first user input: unlocks audio and makes a decision
+  await au.waitForFunction(() => window.__PAWTHORITY_AUDIO__.music.stats().playing, null, { timeout: 5000 }).catch(() => undefined);
+  let st = await audioStats();
+  check('music starts after the first input', st.playing === true && st.ctxState === 'running', JSON.stringify(st));
+  const steps0 = st.stepsScheduled;
+  await au.waitForTimeout(1200);
+  st = await audioStats();
+  check('music keeps scheduling notes (loop is running)', st.stepsScheduled > steps0 + 2, `${steps0} -> ${st.stepsScheduled} steps`);
+  await au.waitForFunction(`${S_SHIFT}.state === 'waiting'`, null, { timeout: 9000 });
+  const before = await shift(au, 's.index + ":" + s.strikes + ":" + s.score');
+  await click(au, [510, 930]); // mute button, bottom-right
+  await au.waitForTimeout(250);
+  st = await audioStats();
+  check('mute button silences everything (music paused, master muted)', st.muted === true && st.playing === false, JSON.stringify(st));
+  check('tapping mute does not count as a decision', (await shift(au, 's.index + ":" + s.strikes + ":" + s.score')) === before);
+  await au.keyboard.press('m');
+  await au.waitForTimeout(300);
+  st = await audioStats();
+  check('M key un-mutes and the music resumes', st.muted === false && st.playing === true, JSON.stringify(st));
+  await au.close();
 
   // ---------- G. debug OFF renders nothing ----------
   const off = await ctx.newPage();

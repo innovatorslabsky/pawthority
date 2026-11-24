@@ -40,11 +40,14 @@ Stack: Phaser **4.2.1** (`phaser@^4.2.1`), Vite, TypeScript (strict). Portrait 5
 ```
 src/
   main.ts              game config, scene list
-  audio.ts             WebAudio-synth sfx (no audio files)
+  audio.ts             WebAudio synth: sound effects + mixer bus (limiter, music ducking, mute)
+  music.ts             procedural background music loop (same synth, no audio files)
+  audioPreview.ts      debug-only: offline render of the music/effects for tests and previews
   debug.ts             ?debug=1 metrics (in memory only)
   rng.ts               seeded RNG + seed helpers
   ui.ts                palette, font constant, rubber-stamp button helper
   art/stage.ts         procedural scene art (wall, window, counter, props, certificate), baked once
+  art/petlight.ts      runtime lighting for the pet sprites (window light, rim, wall shadow); PNGs untouched
   assets/manifest.ts   concept -> visual mapping, sprite file list, SPRITES_AVAILABLE flag
   assets/render.ts     builds a pet (body + expression + accessory layer) from the manifest
   assets/fonts/        self-hosted Fredoka woff2 + OFL.txt
@@ -65,6 +68,19 @@ docs/art/SPRITE_SPEC.md     sprite spec + prompts (the real pet art is still to 
   overlays, 3 rule icons), wired through `src/assets/manifest.ts` (`SPRITES_AVAILABLE`). Validate a set with
   `npm run sprites:check`; spec and prompts in `docs/art/SPRITE_SPEC.md`. With the flag off, placeholders
   (circle + ears + letter) are used.
+
+## Audio
+
+Everything is synthesised with WebAudio at runtime: no audio files, no dependencies, no licences to track.
+
+- **Music** (`src/music.ts`): a light 16-bar loop (C major, 112 BPM, about 34 s): bounce bass, ukulele-style strums,
+  a music-box melody with an echo, and a very soft kick / woodblock / shaker. It starts after the first tap or key
+  press (browsers do not allow audio before that) and loops for the whole session.
+- **Effects** (`src/audio.ts`): stamp whoosh + impact thud, buzzer, hop blips, win / fail jingles.
+- **Mix**: music sits well below the effects (about -26 dBFS RMS against effect peaks near 0 dBFS) and ducks by
+  about 7 dB for every effect, then recovers within about a second. A limiter prevents clipping.
+- **Mute**: speaker button in the bottom-right corner (44x44), or the M key. It mutes music and effects and pauses
+  the music scheduler. The setting is kept in memory only (nothing is stored on the device).
 
 ## Font
 
